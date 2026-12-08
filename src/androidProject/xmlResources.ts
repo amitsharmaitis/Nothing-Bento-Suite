@@ -106,6 +106,67 @@ export const XML_RESOURCE_FILES: AndroidSourceFile[] = [
 `,
   },
   {
+    path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
+    category: 'Resources & XML',
+    language: 'xml',
+    summary: 'Adaptive launcher icon definition',
+    content: `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+`,
+  },
+  {
+    path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
+    category: 'Resources & XML',
+    language: 'xml',
+    summary: 'Round adaptive launcher icon definition',
+    content: `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+`,
+  },
+  {
+    path: 'app/src/main/res/drawable/ic_launcher_background.xml',
+    category: 'Resources & XML',
+    language: 'xml',
+    summary: 'Matte black adaptive icon background vector',
+    content: `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0F0F10"
+        android:pathData="M0,0h108v108h-108z" />
+</vector>
+`,
+  },
+  {
+    path: 'app/src/main/res/drawable/ic_launcher_foreground.xml',
+    category: 'Resources & XML',
+    language: 'xml',
+    summary: 'Nothing Bento adaptive icon foreground vector with red pill motif',
+    content: `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#1B1C1E"
+        android:pathData="M28,28h28a6,6 0 0,1 6,6v40a6,6 0 0,1 -6,6h-28a6,6 0 0,1 -6,-6v-40a6,6 0 0,1 6,-6z" />
+    <path
+        android:fillColor="#D71921"
+        android:pathData="M74,28a8,8 0 0,1 8,8v36a8,8 0 0,1 -8,8a8,8 0 0,1 -8,-8v-36a8,8 0 0,1 8,-8z" />
+</vector>
+`,
+  },
+  {
     path: 'app/src/main/res/values/colors.xml',
     category: 'Resources & XML',
     language: 'xml',

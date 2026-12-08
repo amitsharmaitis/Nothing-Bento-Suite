@@ -8,6 +8,71 @@ export interface AndroidSourceFile {
 
 export const MANIFEST_AND_GRADLE_FILES: AndroidSourceFile[] = [
   {
+    path: '.github/workflows/build-apk.yml',
+    category: 'Manifest & Gradle',
+    language: 'markdown',
+    summary: 'GitHub Actions workflow that builds app-debug.apk without the deprecated SDK tools package',
+    content: `name: Build Nothing Bento Suite APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK (no deprecated tools package)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+
+      - name: Download DotGothic16 font if missing
+        run: |
+          mkdir -p app/src/main/res/font
+          if [ ! -f app/src/main/res/font/dotgothic16_regular.ttf ]; then
+            curl -fsSL -o app/src/main/res/font/dotgothic16_regular.ttf \\
+              https://github.com/googlefonts/DotGothic16/raw/main/fonts/ttf/DotGothic16-Regular.ttf
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload app-debug.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NothingBentoSuite-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+`,
+  },
+  {
+    path: 'gradle.properties',
+    category: 'Manifest & Gradle',
+    language: 'toml',
+    summary: 'Required AndroidX and JVM memory configuration for Gradle builds',
+    content: `org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+`,
+  },
+  {
     path: 'settings.gradle.kts',
     category: 'Manifest & Gradle',
     language: 'gradle',
