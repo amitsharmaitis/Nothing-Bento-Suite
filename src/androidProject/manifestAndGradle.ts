@@ -33,10 +33,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK (no deprecated tools package)
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - name: Setup Android SDK
+        run: |
+          SDK_MANAGER="\${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --licenses >/dev/null || true
+          "$SDK_MANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Download DotGothic16 font if missing
         run: |
@@ -54,11 +55,21 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Upload app-debug.apk artifact
+      - name: Build Release APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Build Release AAB
+        run: gradle bundleRelease --no-daemon
+
+      - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: NothingBentoSuite-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: NothingBentoSuite-Android-Build
+          path: |
+            app/build/outputs/apk/**/*.apk
+            app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+          retention-days: 14
 `,
   },
   {
