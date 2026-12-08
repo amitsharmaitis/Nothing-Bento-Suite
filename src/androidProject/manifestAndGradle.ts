@@ -1,6 +1,6 @@
 export interface AndroidSourceFile {
   path: string;
-  category: 'Manifest & Gradle' | 'Shared Data' | 'Theme & UI' | 'Mode A Launcher' | 'Mode B Widgets' | 'Resources & XML';
+  category: 'Manifest & Gradle' | 'Shared Data' | 'Theme & UI' | 'Launcher & Setup' | 'Resources & XML';
   language: 'kotlin' | 'xml' | 'toml' | 'gradle' | 'markdown' | 'proguard';
   summary: string;
   content: string;
@@ -11,35 +11,50 @@ export const MANIFEST_AND_GRADLE_FILES: AndroidSourceFile[] = [
     path: '.github/workflows/android-build.yml',
     category: 'Manifest & Gradle',
     language: 'markdown',
-    summary: 'GitHub Actions workflow that builds app-debug.apk without the deprecated SDK tools package',
-    content: `name: Build Nothing Bento Suite APK
+    summary: 'GitHub Actions workflow compiling NothingBentoSuite APK cleanly with preinstalled SDK',
+    content: `name: Nothing Bento Suite
 
 on:
-  push:
-    branches: [ "main", "master" ]
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Setup Android SDK
         run: |
-          SDK_MANAGER="\${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDK_MANAGER" ]; then
+            SDK_MANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | head -n 1)"
+          fi
+          if [ -z "$SDK_MANAGER" ] || [ ! -x "$SDK_MANAGER" ]; then
+            echo "sdkmanager not found under $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
           yes | "$SDK_MANAGER" --licenses >/dev/null || true
           "$SDK_MANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Download DotGothic16 font if missing
+      - name: Ensure DotGothic16 font asset exists
         run: |
           mkdir -p app/src/main/res/font
           if [ ! -f app/src/main/res/font/dotgothic16_regular.ttf ]; then
@@ -47,27 +62,19 @@ jobs:
               https://github.com/google/fonts/raw/main/ofl/dotgothic16/DotGothic16-Regular.ttf
           fi
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: '8.10.2'
 
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Build Release APK
-        run: gradle assembleRelease --no-daemon
-
-      - name: Build Release AAB
-        run: gradle bundleRelease --no-daemon
-
-      - name: Upload APK and AAB
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NothingBentoSuite-Android-Build
-          path: |
-            app/build/outputs/apk/**/*.apk
-            app/build/outputs/bundle/**/*.aab
+          name: NothingBentoSuite-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 `,
@@ -76,7 +83,7 @@ jobs:
     path: 'gradle.properties',
     category: 'Manifest & Gradle',
     language: 'toml',
-    summary: 'Required AndroidX and JVM memory configuration for Gradle builds',
+    summary: 'AndroidX and Gradle daemon memory configuration',
     content: `org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
 android.useAndroidX=true
 kotlin.code.style=official
@@ -87,7 +94,7 @@ android.nonTransitiveRClass=true
     path: 'settings.gradle.kts',
     category: 'Manifest & Gradle',
     language: 'gradle',
-    summary: 'Root Gradle settings with Google, MavenCentral, and module declaration',
+    summary: 'Root Gradle settings with Google and MavenCentral repositories',
     content: `pluginManagement {
     repositories {
         google {
@@ -118,7 +125,7 @@ include(":app")
     path: 'build.gradle.kts',
     category: 'Manifest & Gradle',
     language: 'gradle',
-    summary: 'Top-level Gradle plugin aliases',
+    summary: 'Top-level Gradle plugin declarations',
     content: `plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
@@ -131,7 +138,7 @@ include(":app")
     path: 'gradle/libs.versions.toml',
     category: 'Manifest & Gradle',
     language: 'toml',
-    summary: 'Version catalog for Compose, Glance, DataStore, WorkManager, Location & Serialization',
+    summary: 'Version catalog for Compose, DataStore, WorkManager, Location, and Serialization',
     content: `[versions]
 agp = "8.7.3"
 kotlin = "2.1.0"
@@ -139,7 +146,6 @@ coreKtx = "1.15.0"
 lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.9.3"
 composeBom = "2024.12.01"
-glance = "1.1.1"
 datastore = "1.1.1"
 workManager = "2.10.0"
 playServicesLocation = "21.3.0"
@@ -149,7 +155,7 @@ coroutinesPlayServices = "1.9.0"
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
-androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleRuntimeKtx" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleRuntimeKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-ui = { group = "androidx.compose.ui", name = "ui" }
@@ -157,8 +163,6 @@ androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
-androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
-androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workManager" }
 google-play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
@@ -176,7 +180,7 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
     path: 'app/build.gradle.kts',
     category: 'Manifest & Gradle',
     language: 'gradle',
-    summary: 'App module Gradle config targeting Android 14/15 (SDK 34-35) with Glance & Compose',
+    summary: 'Streamlined App Gradle config targeting Android 14/15 (SDK 34-35) with Jetpack Compose',
     content: `plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -194,8 +198,6 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -226,7 +228,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
 
     implementation(platform(libs.androidx.compose.bom))
@@ -236,11 +238,6 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
 
-    // Jetpack Glance AppWidgets (Mode B)
-    implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.glance.material3)
-
-    // Persistence, Periodic Sync, Location & JSON
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.google.play.services.location)
@@ -253,7 +250,7 @@ dependencies {
     path: 'app/proguard-rules.pro',
     category: 'Manifest & Gradle',
     language: 'proguard',
-    summary: 'Keep rules for Kotlinx Serialization Open-Meteo DTOs',
+    summary: 'Keep rules for Kotlinx Serialization weather DTOs',
     content: `-keepattributes *Annotation*
 -keepclassmembers class com.nothingbento.suite.data.model.** { *; }
 `,
@@ -262,11 +259,10 @@ dependencies {
     path: 'app/src/main/AndroidManifest.xml',
     category: 'Manifest & Gradle',
     language: 'xml',
-    summary: 'Dual-mode manifest declaring MainActivity, disabled-by-default BentoHomeActivity, and 5 AppWidget receivers',
+    summary: 'Clean manifest declaring MainActivity (1-Click Setup) and BentoHomeActivity (Custom Launcher)',
     content: `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Permissions for Live Weather, Wallpaper, DND Quick Toggle & App Enumeration -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -294,7 +290,7 @@ dependencies {
         android:supportsRtl="true"
         android:theme="@style/Theme.NothingBentoSuite">
 
-        <!-- Hybrid Control Dashboard (Always Enabled) -->
+        <!-- 1-Click Control Screen -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -305,7 +301,7 @@ dependencies {
             </intent-filter>
         </activity>
 
-        <!-- Mode A: Custom Bento Launcher (Disabled until 1-Click Mode is switched ON) -->
+        <!-- Custom Bento Launcher (Enabled automatically when 1-Click Full Bento Mode is switched ON) -->
         <activity
             android:name=".BentoHomeActivity"
             android:enabled="false"
@@ -321,71 +317,6 @@ dependencies {
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-
-        <!-- Mode B Widget 1: Digital World Clock (2x1) -->
-        <receiver
-            android:name=".widgets.DigitalClockWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_digital_clock_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/digital_clock_widget_info" />
-        </receiver>
-
-        <!-- Mode B Widget 2: Analog Clock Canvas Bitmap (2x2) -->
-        <receiver
-            android:name=".widgets.AnalogClockWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_analog_clock_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/analog_clock_widget_info" />
-        </receiver>
-
-        <!-- Mode B Widget 3: Quick REC Shortcut (2x1) -->
-        <receiver
-            android:name=".widgets.QuickRecWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_quick_rec_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/quick_rec_widget_info" />
-        </receiver>
-
-        <!-- Mode B Widget 4: Live Weather (2x2 & Resizable to 2x1) -->
-        <receiver
-            android:name=".widgets.WeatherWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_weather_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/weather_widget_info" />
-        </receiver>
-
-        <!-- Mode B Widget 5: Quote / Fortune (2x2) -->
-        <receiver
-            android:name=".widgets.QuoteWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_quote_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/quote_widget_info" />
-        </receiver>
 
     </application>
 </manifest>

@@ -3,41 +3,41 @@ import { AndroidSourceFile } from './manifestAndGradle';
 export const MODE_A_FILES: AndroidSourceFile[] = [
   {
     path: 'app/src/main/java/com/nothingbento/suite/MainActivity.kt',
-    category: 'Mode A Launcher',
+    category: 'Launcher & Setup',
     language: 'kotlin',
-    summary: 'Hybrid Control Dashboard implementing 1-Click Full Bento Mode toggle, RoleManager, WallpaperManager, and 5 RequestPinAppWidget triggers',
+    summary: 'Clean 1-Click Full Bento Mode control activity with ON_RESUME state sync, WallpaperManager fallback, and RoleManager',
     content: `package com.nothingbento.suite
 
 import android.Manifest
 import android.app.NotificationManager
 import android.app.WallpaperManager
 import android.app.role.RoleManager
-import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nothingbento.suite.ui.dashboard.DashboardScreen
 import com.nothingbento.suite.ui.theme.NothingBentoTheme
-import com.nothingbento.suite.widgets.AnalogClockWidgetProvider
-import com.nothingbento.suite.widgets.DigitalClockWidgetReceiver
-import com.nothingbento.suite.widgets.QuickRecWidgetReceiver
-import com.nothingbento.suite.widgets.QuoteWidgetReceiver
-import com.nothingbento.suite.widgets.WeatherWidgetReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,26 +49,49 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
 
         val app = application as BentoSuiteApplication
         val roleManager = getSystemService(RoleManager::class.java)
         val notificationManager = getSystemService(NotificationManager::class.java)
-        val appWidgetManager = AppWidgetManager.getInstance(this)
 
         setContent {
             NothingBentoTheme {
                 val scope = rememberCoroutineScope()
-                val autoApplyWallpaper by app.preferencesRepository.autoApplyWallpaper.collectAsState(initial = true)
+                val lifecycleOwner = LocalLifecycleOwner.current
+
                 var isBentoEnabled by remember { mutableStateOf(isBentoHomeComponentEnabled()) }
                 var isDefaultHome by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true) }
                 var hasLocationPerm by remember { mutableStateOf(hasLocationPermission()) }
-                var hasDndPerm by remember { mutableStateOf(notificationManager.isNotificationPolicyAccessGranted) }
+                var hasDndPerm by remember { mutableStateOf(notificationManager?.isNotificationPolicyAccessGranted == true) }
+
+                fun syncAllStates() {
+                    isBentoEnabled = isBentoHomeComponentEnabled()
+                    isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+                    hasLocationPerm = hasLocationPermission()
+                    hasDndPerm = notificationManager?.isNotificationPolicyAccessGranted == true
+                }
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            syncAllStates()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
 
                 val homeRoleLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.StartActivityForResult()
                 ) {
-                    isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
+                    syncAllStates()
+                    if (isDefaultHome) {
+                        openBentoHomeScreen()
+                    }
                 }
 
                 val locationLauncher = rememberLauncherForActivityResult(
@@ -83,23 +106,27 @@ class MainActivity : ComponentActivity() {
                 DashboardScreen(
                     isBentoModeEnabled = isBentoEnabled,
                     isDefaultHomeHeld = isDefaultHome,
-                    autoApplyWallpaper = autoApplyWallpaper,
                     hasLocationPermission = hasLocationPerm,
                     hasDndPolicyAccess = hasDndPerm,
-                    onToggleAutoApplyWallpaper = { checked ->
-                        scope.launch { app.preferencesRepository.setAutoApplyWallpaper(checked) }
-                    },
                     onToggleFullBentoMode = { enabled ->
                         if (enabled) {
                             setBentoHomeComponentEnabled(true)
                             isBentoEnabled = true
-                            if (autoApplyWallpaper) {
-                                scope.launch { applyBentoWallpaper() }
-                            }
+                            scope.launch { applyBentoWallpaper() }
+
                             if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                                homeRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                                if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
+                                    isDefaultHome = true
+                                    openBentoHomeScreen()
+                                } else {
+                                    runCatching {
+                                        homeRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                                    }.onFailure {
+                                        runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+                                    }
+                                }
                             } else {
-                                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                                runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
                             }
                         } else {
                             setBentoHomeComponentEnabled(false)
@@ -107,25 +134,13 @@ class MainActivity : ComponentActivity() {
                             isDefaultHome = false
                             Toast.makeText(
                                 this,
-                                "Bento Launcher disabled. Reverting to stock Nothing Launcher.",
+                                "Bento Mode disabled. Reverted to stock launcher.",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
                     },
-                    onApplyWallpaperClick = {
-                        scope.launch { applyBentoWallpaper() }
-                    },
-                    onPinWidgetClick = { widgetClass ->
-                        val provider = ComponentName(this, widgetClass)
-                        if (appWidgetManager.isRequestPinAppWidgetSupported) {
-                            appWidgetManager.requestPinAppWidget(provider, null, null)
-                        } else {
-                            Toast.makeText(
-                                this,
-                                "Pin widgets from the stock Nothing Launcher widget drawer.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
+                    onOpenBentoHome = {
+                        openBentoHomeScreen()
                     },
                     onRequestLocationPermission = {
                         locationLauncher.launch(
@@ -136,23 +151,23 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onRequestDndPermission = {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        }.onFailure {
+                            Toast.makeText(this, "Open Settings > Apps > Special app access > Do Not Disturb", Toast.LENGTH_LONG).show()
+                        }
                     },
-                    onRefreshPermissions = {
-                        hasLocationPerm = hasLocationPermission()
-                        hasDndPerm = notificationManager.isNotificationPolicyAccessGranted
-                        isDefaultHome = roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
-                    },
-                    widgetEntries = listOf(
-                        "Digital World Clock (2x1)" to DigitalClockWidgetReceiver::class.java,
-                        "Analog Clock Canvas (2x2)" to AnalogClockWidgetProvider::class.java,
-                        "Quick REC Shortcut (2x1)" to QuickRecWidgetReceiver::class.java,
-                        "Live Weather (2x2 & 2x1)" to WeatherWidgetReceiver::class.java,
-                        "Quote / Fortune (2x2)" to QuoteWidgetReceiver::class.java,
-                    ),
                 )
             }
         }
+    }
+
+    private fun openBentoHomeScreen() {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        runCatching { startActivity(homeIntent) }
     }
 
     private fun isBentoHomeComponentEnabled(): Boolean {
@@ -174,18 +189,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun applyBentoWallpaper() = withContext(Dispatchers.IO) {
-        runCatching {
+        val applied = runCatching {
             val wm = WallpaperManager.getInstance(this@MainActivity)
             wm.setResource(
                 R.drawable.bento_wallpaper,
                 WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
             )
-            withContext(Dispatchers.Main) {
+            true
+        }.getOrElse {
+            runCatching {
+                val wm = WallpaperManager.getInstance(this@MainActivity)
+                val bitmap = BitmapFactory.decodeResource(resources, R.drawable.bento_wallpaper)
+                if (bitmap != null) {
+                    wm.setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
+
+        withContext(Dispatchers.Main) {
+            if (applied) {
                 Toast.makeText(this@MainActivity, "Bento wallpaper applied.", Toast.LENGTH_SHORT).show()
-            }
-        }.onFailure {
-            withContext(Dispatchers.Main) {
-                Toast.makeText(this@MainActivity, "Failed to apply wallpaper.", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this@MainActivity, "Could not set wallpaper automatically.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -199,15 +227,14 @@ class MainActivity : ComponentActivity() {
   },
   {
     path: 'app/src/main/java/com/nothingbento/suite/ui/dashboard/DashboardScreen.kt',
-    category: 'Mode A Launcher',
+    category: 'Launcher & Setup',
     language: 'kotlin',
-    summary: 'Compose Control Hub UI with 1-Click Mode A Switch, Mode B Wallpaper + 5 Pin Widget triggers, 4x5 placement guide, and Permissions',
+    summary: 'Ultra-clean single-screen 1-Click Full Bento Mode setup UI without Mode B clutter',
     content: `package com.nothingbento.suite.ui.dashboard
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -216,13 +243,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -246,26 +269,20 @@ import com.nothingbento.suite.ui.theme.PureWhite
 fun DashboardScreen(
     isBentoModeEnabled: Boolean,
     isDefaultHomeHeld: Boolean,
-    autoApplyWallpaper: Boolean,
     hasLocationPermission: Boolean,
     hasDndPolicyAccess: Boolean,
-    onToggleAutoApplyWallpaper: (Boolean) -> Unit,
     onToggleFullBentoMode: (Boolean) -> Unit,
-    onApplyWallpaperClick: () -> Unit,
-    onPinWidgetClick: (Class<*>) -> Unit,
+    onOpenBentoHome: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestDndPermission: () -> Unit,
-    onRefreshPermissions: () -> Unit,
-    widgetEntries: List<Pair<String, Class<*>>>,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DeepBlack)
             .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column {
             Text(
@@ -274,22 +291,23 @@ fun DashboardScreen(
                 fontSize = 24.sp,
                 color = PureWhite,
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Hybrid Custom Launcher & Stock Nothing Widget Pack",
+                text = "Turn on 1-Click Full Bento Mode to apply wallpaper and launch your home screen.",
                 fontSize = 13.sp,
                 color = MutedGray,
             )
         }
 
-        // Mode A: 1-Click Full Bento Mode Card
+        // Primary 1-Click Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(MatteDark)
-                .border(1.dp, HairlineBorder, RoundedCornerShape(22.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .border(1.dp, HairlineBorder, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -299,16 +317,19 @@ fun DashboardScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "1-Click Full Bento Mode",
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = PureWhite,
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (isBentoModeEnabled && isDefaultHomeHeld) "Active as Default Home"
-                        else if (isBentoModeEnabled) "Enabled — select as Default Home"
-                        else "Off — using stock Nothing Launcher",
+                        text = when {
+                            isBentoModeEnabled && isDefaultHomeHeld -> "Active · Bento Launcher & Wallpaper applied"
+                            isBentoModeEnabled -> "Enabled · Tap below or set as Default Home"
+                            else -> "Off · Using stock launcher"
+                        },
                         fontSize = 12.sp,
-                        color = if (isBentoModeEnabled) PureWhite else MutedGray,
+                        color = if (isBentoModeEnabled && isDefaultHomeHeld) PureWhite else MutedGray,
                     )
                 }
                 Switch(
@@ -321,102 +342,41 @@ fun DashboardScreen(
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = autoApplyWallpaper,
-                    onCheckedChange = onToggleAutoApplyWallpaper,
-                )
-                Text(
-                    text = "Auto-apply Bento wallpaper when enabling Mode A",
-                    fontSize = 13.sp,
-                    color = MutedGray,
-                )
+            if (isBentoModeEnabled) {
+                Button(
+                    onClick = onOpenBentoHome,
+                    colors = ButtonDefaults.buttonColors(containerColor = NothingRed),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Open Bento Home", color = PureWhite)
+                }
             }
         }
 
-        // Mode B: Stock Nothing Launcher Mode
+        // Minimal Permissions Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(MatteDark)
-                .border(1.dp, HairlineBorder, RoundedCornerShape(22.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .border(1.dp, HairlineBorder, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = "Stock Nothing Launcher Mode",
-                fontSize = 17.sp,
+                text = "Permissions",
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = PureWhite,
             )
-            Button(
-                onClick = onApplyWallpaperClick,
-                colors = ButtonDefaults.buttonColors(containerColor = NothingRed),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Apply Bento Wallpaper (1-Click)", color = PureWhite)
-            }
-
-            HorizontalDivider(color = HairlineBorder)
-
-            widgetEntries.forEach { (title, clazz) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = title, fontSize = 14.sp, color = PureWhite)
-                    OutlinedButton(onClick = { onPinWidgetClick(clazz) }) {
-                        Text("Pin Widget", fontSize = 12.sp, color = PureWhite)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(DeepBlack)
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text = "Nothing 4x5 Grid Placement Guide: Row 1 (Clock 2x1 Left, Weather 2x1 Right) · Row 2 (Analog 2x2 Left, Weather 2x1 Right) · Row 3 (REC 2x1 Left, Quote 2x2 Right).",
-                    fontSize = 12.sp,
-                    color = MutedGray,
-                )
-            }
-        }
-
-        // Permissions Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(MatteDark)
-                .border(1.dp, HairlineBorder, RoundedCornerShape(22.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Permissions", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = PureWhite)
-                OutlinedButton(onClick = onRefreshPermissions) {
-                    Text("Refresh", fontSize = 12.sp, color = PureWhite)
-                }
-            }
 
             PermissionRow(
-                title = "Location (Live Open-Meteo Weather)",
+                title = "Location (Live Weather)",
                 granted = hasLocationPermission,
                 onAction = onRequestLocationPermission,
             )
             PermissionRow(
-                title = "Do Not Disturb Policy Access",
+                title = "Do Not Disturb Toggle Access",
                 granted = hasDndPolicyAccess,
                 onAction = onRequestDndPermission,
             )
@@ -438,7 +398,7 @@ private fun PermissionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, fontSize = 14.sp, color = PureWhite)
             Text(
-                text = if (granted) "Granted" else "Action required",
+                text = if (granted) "Ready" else "Tap Grant to enable",
                 fontSize = 12.sp,
                 color = if (granted) MutedGray else NothingRed,
             )
@@ -454,28 +414,32 @@ private fun PermissionRow(
   },
   {
     path: 'app/src/main/java/com/nothingbento/suite/BentoHomeActivity.kt',
-    category: 'Mode A Launcher',
+    category: 'Launcher & Setup',
     language: 'kotlin',
-    summary: 'Mode A Full-Screen Custom Bento Launcher Activity hosting all 10 responsive zones, Quick Toggles, Folder, and App Drawer',
+    summary: 'Full-screen Custom Bento Launcher Activity with ON_RESUME state sync, safe Settings fallbacks, and transparent system bars',
     content: `package com.nothingbento.suite
 
 import android.app.NotificationManager
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import com.nothingbento.suite.data.model.BentoSlot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nothingbento.suite.data.model.InstalledAppInfo
 import com.nothingbento.suite.data.model.WeatherSnapshot
 import com.nothingbento.suite.ui.launcher.BentoLauncherScreen
@@ -486,7 +450,10 @@ class BentoHomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -500,19 +467,33 @@ class BentoHomeActivity : ComponentActivity() {
         setContent {
             NothingBentoTheme {
                 val scope = rememberCoroutineScope()
+                val lifecycleOwner = LocalLifecycleOwner.current
+
                 val weather by app.weatherRepository.weatherFlow.collectAsState(initial = WeatherSnapshot())
                 val quote by app.quoteRepository.currentQuote.collectAsState(initial = app.quoteRepository.quotes.first())
                 val slotOverrides by app.preferencesRepository.slotOverrides.collectAsState(initial = emptyMap())
                 var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
                 var isDndActive by remember {
                     mutableStateOf(
-                        notificationManager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+                        (notificationManager?.currentInterruptionFilter
+                            ?: NotificationManager.INTERRUPTION_FILTER_ALL) != NotificationManager.INTERRUPTION_FILTER_ALL
                     )
                 }
 
-                LaunchedEffect(Unit) {
-                    installedApps = app.installedAppsManager.loadLaunchableApps()
-                    app.weatherRepository.refreshWeather()
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            isDndActive =
+                                (notificationManager?.currentInterruptionFilter
+                                    ?: NotificationManager.INTERRUPTION_FILTER_ALL) != NotificationManager.INTERRUPTION_FILTER_ALL
+                            scope.launch {
+                                installedApps = app.installedAppsManager.loadLaunchableApps()
+                                app.weatherRepository.refreshWeather()
+                            }
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
                 BentoLauncherScreen(
@@ -541,10 +522,14 @@ class BentoHomeActivity : ComponentActivity() {
                         }
                     },
                     onOpenInternetPanel = {
-                        startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+                        runCatching {
+                            startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+                        }.onFailure {
+                            runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+                        }
                     },
                     onToggleDnd = {
-                        if (notificationManager.isNotificationPolicyAccessGranted) {
+                        if (notificationManager?.isNotificationPolicyAccessGranted == true) {
                             val nextFilter = if (isDndActive) {
                                 NotificationManager.INTERRUPTION_FILTER_ALL
                             } else {
@@ -558,7 +543,9 @@ class BentoHomeActivity : ComponentActivity() {
                                 "Grant Notification Policy Access to toggle DND.",
                                 Toast.LENGTH_SHORT
                             ).show()
-                            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                            }
                         }
                     },
                     onOpenSystemRecorder = {
@@ -573,9 +560,9 @@ class BentoHomeActivity : ComponentActivity() {
   },
   {
     path: 'app/src/main/java/com/nothingbento/suite/ui/launcher/BentoLauncherScreen.kt',
-    category: 'Mode A Launcher',
+    category: 'Launcher & Setup',
     language: 'kotlin',
-    summary: 'Full-screen BoxWithConstraints percentage layout aligning all 10 bento zones precisely over bento_wallpaper.png',
+    summary: 'Responsive 20:9 BoxWithConstraints Bento home layout matching bento_wallpaper.png curved panels',
     content: `package com.nothingbento.suite.ui.launcher
 
 import androidx.compose.foundation.Image
@@ -612,12 +599,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothingbento.suite.R
@@ -690,7 +677,7 @@ fun BentoLauncherScreen(
             .fillMaxSize()
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount < -35f) {
+                    if (!showAppDrawer && dragAmount < -35f) {
                         showAppDrawer = true
                     }
                 }
@@ -699,7 +686,7 @@ fun BentoLauncherScreen(
         val w = maxWidth
         val h = maxHeight
 
-        // Full-screen Bento Wallpaper with pre-baked curved panels & red pill
+        // Full-screen Bento Wallpaper
         Image(
             painter = painterResource(id = R.drawable.bento_wallpaper),
             contentDescription = null,
@@ -707,33 +694,37 @@ fun BentoLauncherScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // 1. Top-Left: Dot-matrix Digital Clock (hh:mm + stacked DEL / AM-PM)
+        // 1. Top-Left: Dot-matrix Digital Clock
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .offset(x = w * 0.05f, y = h * 0.115f)
-                .width(w * 0.44f)
+                .offset(x = w * 0.035f, y = h * 0.115f)
+                .width(w * 0.43f)
                 .height(h * 0.085f),
         ) {
             Text(
                 text = hhmm,
                 fontFamily = DotMatrixFontFamily,
-                fontSize = 40.sp,
+                fontSize = 36.sp,
                 color = PureWhite,
+                maxLines = 1,
+                softWrap = false,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Text(
                     text = weather.cityCode,
                     fontFamily = DotMatrixFontFamily,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = PureWhite,
+                    maxLines = 1,
                 )
                 Text(
                     text = ampm,
                     fontFamily = DotMatrixFontFamily,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = MutedGray,
+                    maxLines = 1,
                 )
             }
         }
@@ -745,13 +736,13 @@ fun BentoLauncherScreen(
                 .size(w * 0.34f)
         )
 
-        // 3. Middle-Left Pill: Red dot + REC dot-matrix label
+        // 3. Middle-Left Pill: Red dot + REC
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier
-                .offset(x = w * 0.05f, y = h * 0.378f)
-                .width(w * 0.40f)
+                .offset(x = w * 0.04f, y = h * 0.378f)
+                .width(w * 0.41f)
                 .height(h * 0.068f)
                 .clip(RoundedCornerShape(28.dp))
                 .clickable {
@@ -773,10 +764,11 @@ fun BentoLauncherScreen(
                 fontSize = 22.sp,
                 color = PureWhite,
                 letterSpacing = 3.sp,
+                maxLines = 1,
             )
         }
 
-        // 4. Top-Right Stacked: Live Weather (Upper band + Lower band)
+        // 4. Top-Right Stacked: Live Weather
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -786,7 +778,7 @@ fun BentoLauncherScreen(
         ) {
             DotMatrixWeatherGlyph(
                 kind = weather.conditionKind,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
@@ -795,6 +787,8 @@ fun BentoLauncherScreen(
                 fontSize = 14.sp,
                 color = PureWhite,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -808,11 +802,12 @@ fun BentoLauncherScreen(
             Text(
                 text = "\${weather.temperatureC}°",
                 fontFamily = WeatherSansFontFamily,
-                fontSize = 32.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = PureWhite,
+                maxLines = 1,
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     text = "^ \${weather.highC}°",
@@ -829,33 +824,34 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 5. Middle-Right Card: Quote Widget (Tap to cycle)
+        // 5. Middle-Right Card: Quote Widget
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .offset(x = w * 0.51f, y = h * 0.395f)
-                .width(w * 0.45f)
+                .offset(x = w * 0.505f, y = h * 0.395f)
+                .width(w * 0.455f)
                 .height(h * 0.15f)
                 .clip(RoundedCornerShape(22.dp))
                 .background(MatteDark.copy(alpha = 0.88f))
                 .clickable { onCycleQuote() }
-                .padding(12.dp),
+                .padding(10.dp),
         ) {
-            DotMatrixHeartLinkGlyph(modifier = Modifier.size(width = 30.dp, height = 22.dp))
-            Spacer(modifier = Modifier.height(6.dp))
+            DotMatrixHeartLinkGlyph(modifier = Modifier.size(width = 26.dp, height = 18.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = quote.text,
                 fontFamily = QuoteSerifFontFamily,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
                 color = PureWhite,
                 textAlign = TextAlign.Center,
-                maxLines = 3,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
-        // 6. Lower-Left Rounded Zone: Enlarged 6-Icon App Folder around 4 center dots
+        // 6. Lower-Left Rounded Zone: Enlarged 6-Icon App Folder
         val folderSlots = listOf(
             BentoSlot.FOLDER_0, BentoSlot.FOLDER_1, BentoSlot.FOLDER_2,
             BentoSlot.FOLDER_3, BentoSlot.FOLDER_4, BentoSlot.FOLDER_5,
@@ -918,7 +914,7 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 7. Lower-Center Red Pill: 2 Large Monochrome Shortcuts (Firefox, WhatsApp)
+        // 7. Lower-Center Red Pill: 2 Large Monochrome Shortcuts
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly,
@@ -938,7 +934,7 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 8. Lower-Right Vertical Pill: 3 Quick Toggles (Wi-Fi, Mobile Data, DND)
+        // 8. Lower-Right Vertical Pill: 3 Quick Toggles
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly,
@@ -947,7 +943,6 @@ fun BentoLauncherScreen(
                 .width(w * 0.18f)
                 .height(h * 0.255f),
         ) {
-            // Wi-Fi
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -959,7 +954,6 @@ fun BentoLauncherScreen(
                 Icon(Icons.Rounded.Wifi, contentDescription = "Wi-Fi", tint = PureWhite)
             }
 
-            // Mobile Data (Red Circle Highlight)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -971,7 +965,6 @@ fun BentoLauncherScreen(
                 Icon(Icons.Rounded.SwapVert, contentDescription = "Mobile Data", tint = PureWhite)
             }
 
-            // Do Not Disturb
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -988,13 +981,13 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 9. Pre-Dock Row (3 icons: Notes/Reader, Claude AI, ChatGPT)
+        // 9. Pre-Dock Row (3 icons)
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .offset(x = w * 0.04f, y = h * 0.746f)
-                .width(w * 0.63f)
+                .offset(x = w * 0.03f, y = h * 0.746f)
+                .width(w * 0.62f)
                 .height(h * 0.08f),
         ) {
             listOf(BentoSlot.PREDOCK_0, BentoSlot.PREDOCK_1, BentoSlot.PREDOCK_2).forEach { slot ->
@@ -1008,7 +1001,7 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 10. Bottom Dock (4 icons: Phone, Messages, Camera, Custom)
+        // 10. Bottom Dock (4 icons)
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
@@ -1079,7 +1072,7 @@ fun BentoLauncherScreen(
   },
   {
     path: 'app/src/main/java/com/nothingbento/suite/ui/launcher/AppDrawerSheet.kt',
-    category: 'Mode A Launcher',
+    category: 'Launcher & Setup',
     language: 'kotlin',
     summary: 'Swipe-up searchable monochrome app drawer overlay',
     content: `package com.nothingbento.suite.ui.launcher
@@ -1095,7 +1088,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -1211,7 +1203,7 @@ fun AppDrawerSheet(
   },
   {
     path: 'app/src/main/java/com/nothingbento/suite/ui/launcher/FolderOverlayModal.kt',
-    category: 'Mode A Launcher',
+    category: 'Launcher & Setup',
     language: 'kotlin',
     summary: 'Expanded App Folder dialog showing all 6 monochrome shortcuts with labels and long-press remap',
     content: `package com.nothingbento.suite.ui.launcher
@@ -1310,12 +1302,16 @@ fun FolderOverlayModal(
   },
   {
     path: 'app/src/main/java/com/nothingbento/suite/ui/launcher/QuickRecorderModal.kt',
-    category: 'Mode A Launcher',
+    category: 'Launcher & Setup',
     language: 'kotlin',
-    summary: 'Built-in MediaRecorder quick audio memo modal fallback when no system recorder activity is present',
+    summary: 'Built-in MediaRecorder modal with RECORD_AUDIO runtime permission guard so recording never throws SecurityException',
     content: `package com.nothingbento.suite.ui.launcher
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -1348,6 +1344,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import com.nothingbento.suite.ui.theme.DotMatrixFontFamily
 import com.nothingbento.suite.ui.theme.HairlineBorder
 import com.nothingbento.suite.ui.theme.MatteDark
@@ -1363,6 +1360,39 @@ fun QuickRecorderModal(onDismiss: () -> Unit) {
     var isRecording by remember { mutableStateOf(false) }
     var elapsedSec by remember { mutableIntStateOf(0) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var permissionMessage by remember { mutableStateOf<String?>(null) }
+
+    fun beginRecording() {
+        val outDir = context.getExternalFilesDir("recordings") ?: context.cacheDir
+        val outFile = File(outDir, "bento_memo_\${System.currentTimeMillis()}.m4a")
+        val mr = MediaRecorder(context).apply {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setOutputFile(outFile.absolutePath)
+        }
+        runCatching {
+            mr.prepare()
+            mr.start()
+            recorder = mr
+            elapsedSec = 0
+            permissionMessage = null
+            isRecording = true
+        }.onFailure {
+            runCatching { mr.release() }
+            permissionMessage = "Unable to start microphone recording."
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            beginRecording()
+        } else {
+            permissionMessage = "Microphone permission is required to record memos."
+        }
+    }
 
     LaunchedEffect(isRecording) {
         if (isRecording) {
@@ -1407,24 +1437,23 @@ fun QuickRecorderModal(onDismiss: () -> Unit) {
                 fontSize = 36.sp,
                 color = PureWhite,
             )
+            permissionMessage?.let { msg ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = msg, fontSize = 12.sp, color = MutedGray)
+            }
             Spacer(modifier = Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = {
                         if (!isRecording) {
-                            val outFile = File(context.cacheDir, "bento_memo_\${System.currentTimeMillis()}.m4a")
-                            val mr = MediaRecorder(context).apply {
-                                setAudioSource(MediaRecorder.AudioSource.MIC)
-                                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                                setOutputFile(outFile.absolutePath)
-                            }
-                            runCatching {
-                                mr.prepare()
-                                mr.start()
-                                recorder = mr
-                                elapsedSec = 0
-                                isRecording = true
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                beginRecording()
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         } else {
                             runCatching { recorder?.stop() }

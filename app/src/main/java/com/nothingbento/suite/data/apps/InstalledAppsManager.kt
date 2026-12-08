@@ -24,7 +24,6 @@ class InstalledAppsManager(private val context: Context) {
         )
         resolved
             .distinctBy { it.activityInfo.packageName }
-            .filter { it.activityInfo.packageName != context.packageName }
             .map { info ->
                 InstalledAppInfo(
                     packageName = info.activityInfo.packageName,

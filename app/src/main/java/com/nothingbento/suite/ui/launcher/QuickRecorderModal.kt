@@ -1,6 +1,10 @@
 package com.nothingbento.suite.ui.launcher
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import com.nothingbento.suite.ui.theme.DotMatrixFontFamily
 import com.nothingbento.suite.ui.theme.HairlineBorder
 import com.nothingbento.suite.ui.theme.MatteDark
@@ -48,6 +53,39 @@ fun QuickRecorderModal(onDismiss: () -> Unit) {
     var isRecording by remember { mutableStateOf(false) }
     var elapsedSec by remember { mutableIntStateOf(0) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var permissionMessage by remember { mutableStateOf<String?>(null) }
+
+    fun beginRecording() {
+        val outDir = context.getExternalFilesDir("recordings") ?: context.cacheDir
+        val outFile = File(outDir, "bento_memo_${System.currentTimeMillis()}.m4a")
+        val mr = MediaRecorder(context).apply {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setOutputFile(outFile.absolutePath)
+        }
+        runCatching {
+            mr.prepare()
+            mr.start()
+            recorder = mr
+            elapsedSec = 0
+            permissionMessage = null
+            isRecording = true
+        }.onFailure {
+            runCatching { mr.release() }
+            permissionMessage = "Unable to start microphone recording."
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            beginRecording()
+        } else {
+            permissionMessage = "Microphone permission is required to record memos."
+        }
+    }
 
     LaunchedEffect(isRecording) {
         if (isRecording) {
@@ -92,24 +130,23 @@ fun QuickRecorderModal(onDismiss: () -> Unit) {
                 fontSize = 36.sp,
                 color = PureWhite,
             )
+            permissionMessage?.let { msg ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = msg, fontSize = 12.sp, color = MutedGray)
+            }
             Spacer(modifier = Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = {
                         if (!isRecording) {
-                            val outFile = File(context.cacheDir, "bento_memo_${System.currentTimeMillis()}.m4a")
-                            val mr = MediaRecorder(context).apply {
-                                setAudioSource(MediaRecorder.AudioSource.MIC)
-                                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                                setOutputFile(outFile.absolutePath)
-                            }
-                            runCatching {
-                                mr.prepare()
-                                mr.start()
-                                recorder = mr
-                                elapsedSec = 0
-                                isRecording = true
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                beginRecording()
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         } else {
                             runCatching { recorder?.stop() }

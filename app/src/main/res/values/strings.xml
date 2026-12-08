@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nothing Bento Suite</string>
-    <string name="widget_digital_clock_name">Bento Digital Clock (2x1)</string>
-    <string name="widget_analog_clock_name">Bento Analog Clock (2x2)</string>
-    <string name="widget_quick_rec_name">Bento Quick REC (2x1)</string>
-    <string name="widget_weather_name">Bento Live Weather (2x2 / 2x1)</string>
-    <string name="widget_quote_name">Bento Quote / Fortune (2x2)</string>
 </resources>

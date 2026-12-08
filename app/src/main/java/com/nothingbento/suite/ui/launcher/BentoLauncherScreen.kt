@@ -34,12 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nothingbento.suite.R
@@ -112,7 +112,7 @@ fun BentoLauncherScreen(
             .fillMaxSize()
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount < -35f) {
+                    if (!showAppDrawer && dragAmount < -35f) {
                         showAppDrawer = true
                     }
                 }
@@ -121,7 +121,7 @@ fun BentoLauncherScreen(
         val w = maxWidth
         val h = maxHeight
 
-        // Full-screen Bento Wallpaper with pre-baked curved panels & red pill
+        // Full-screen Bento Wallpaper
         Image(
             painter = painterResource(id = R.drawable.bento_wallpaper),
             contentDescription = null,
@@ -129,33 +129,37 @@ fun BentoLauncherScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // 1. Top-Left: Dot-matrix Digital Clock (hh:mm + stacked DEL / AM-PM)
+        // 1. Top-Left: Dot-matrix Digital Clock
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .offset(x = w * 0.05f, y = h * 0.115f)
-                .width(w * 0.44f)
+                .offset(x = w * 0.035f, y = h * 0.115f)
+                .width(w * 0.43f)
                 .height(h * 0.085f),
         ) {
             Text(
                 text = hhmm,
                 fontFamily = DotMatrixFontFamily,
-                fontSize = 40.sp,
+                fontSize = 36.sp,
                 color = PureWhite,
+                maxLines = 1,
+                softWrap = false,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Text(
                     text = weather.cityCode,
                     fontFamily = DotMatrixFontFamily,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = PureWhite,
+                    maxLines = 1,
                 )
                 Text(
                     text = ampm,
                     fontFamily = DotMatrixFontFamily,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = MutedGray,
+                    maxLines = 1,
                 )
             }
         }
@@ -167,13 +171,13 @@ fun BentoLauncherScreen(
                 .size(w * 0.34f)
         )
 
-        // 3. Middle-Left Pill: Red dot + REC dot-matrix label
+        // 3. Middle-Left Pill: Red dot + REC
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier
-                .offset(x = w * 0.05f, y = h * 0.378f)
-                .width(w * 0.40f)
+                .offset(x = w * 0.04f, y = h * 0.378f)
+                .width(w * 0.41f)
                 .height(h * 0.068f)
                 .clip(RoundedCornerShape(28.dp))
                 .clickable {
@@ -195,10 +199,11 @@ fun BentoLauncherScreen(
                 fontSize = 22.sp,
                 color = PureWhite,
                 letterSpacing = 3.sp,
+                maxLines = 1,
             )
         }
 
-        // 4. Top-Right Stacked: Live Weather (Upper band + Lower band)
+        // 4. Top-Right Stacked: Live Weather
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -208,7 +213,7 @@ fun BentoLauncherScreen(
         ) {
             DotMatrixWeatherGlyph(
                 kind = weather.conditionKind,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
@@ -217,6 +222,8 @@ fun BentoLauncherScreen(
                 fontSize = 14.sp,
                 color = PureWhite,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -230,11 +237,12 @@ fun BentoLauncherScreen(
             Text(
                 text = "${weather.temperatureC}°",
                 fontFamily = WeatherSansFontFamily,
-                fontSize = 32.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = PureWhite,
+                maxLines = 1,
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     text = "^ ${weather.highC}°",
@@ -251,33 +259,34 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 5. Middle-Right Card: Quote Widget (Tap to cycle)
+        // 5. Middle-Right Card: Quote Widget
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .offset(x = w * 0.51f, y = h * 0.395f)
-                .width(w * 0.45f)
+                .offset(x = w * 0.505f, y = h * 0.395f)
+                .width(w * 0.455f)
                 .height(h * 0.15f)
                 .clip(RoundedCornerShape(22.dp))
                 .background(MatteDark.copy(alpha = 0.88f))
                 .clickable { onCycleQuote() }
-                .padding(12.dp),
+                .padding(10.dp),
         ) {
-            DotMatrixHeartLinkGlyph(modifier = Modifier.size(width = 30.dp, height = 22.dp))
-            Spacer(modifier = Modifier.height(6.dp))
+            DotMatrixHeartLinkGlyph(modifier = Modifier.size(width = 26.dp, height = 18.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = quote.text,
                 fontFamily = QuoteSerifFontFamily,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
                 color = PureWhite,
                 textAlign = TextAlign.Center,
-                maxLines = 3,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
-        // 6. Lower-Left Rounded Zone: Enlarged 6-Icon App Folder around 4 center dots
+        // 6. Lower-Left Rounded Zone: Enlarged 6-Icon App Folder
         val folderSlots = listOf(
             BentoSlot.FOLDER_0, BentoSlot.FOLDER_1, BentoSlot.FOLDER_2,
             BentoSlot.FOLDER_3, BentoSlot.FOLDER_4, BentoSlot.FOLDER_5,
@@ -340,7 +349,7 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 7. Lower-Center Red Pill: 2 Large Monochrome Shortcuts (Firefox, WhatsApp)
+        // 7. Lower-Center Red Pill: 2 Large Monochrome Shortcuts
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly,
@@ -360,7 +369,7 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 8. Lower-Right Vertical Pill: 3 Quick Toggles (Wi-Fi, Mobile Data, DND)
+        // 8. Lower-Right Vertical Pill: 3 Quick Toggles
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly,
@@ -369,7 +378,6 @@ fun BentoLauncherScreen(
                 .width(w * 0.18f)
                 .height(h * 0.255f),
         ) {
-            // Wi-Fi
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -381,7 +389,6 @@ fun BentoLauncherScreen(
                 Icon(Icons.Rounded.Wifi, contentDescription = "Wi-Fi", tint = PureWhite)
             }
 
-            // Mobile Data (Red Circle Highlight)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -393,7 +400,6 @@ fun BentoLauncherScreen(
                 Icon(Icons.Rounded.SwapVert, contentDescription = "Mobile Data", tint = PureWhite)
             }
 
-            // Do Not Disturb
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -410,13 +416,13 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 9. Pre-Dock Row (3 icons: Notes/Reader, Claude AI, ChatGPT)
+        // 9. Pre-Dock Row (3 icons)
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .offset(x = w * 0.04f, y = h * 0.746f)
-                .width(w * 0.63f)
+                .offset(x = w * 0.03f, y = h * 0.746f)
+                .width(w * 0.62f)
                 .height(h * 0.08f),
         ) {
             listOf(BentoSlot.PREDOCK_0, BentoSlot.PREDOCK_1, BentoSlot.PREDOCK_2).forEach { slot ->
@@ -430,7 +436,7 @@ fun BentoLauncherScreen(
             }
         }
 
-        // 10. Bottom Dock (4 icons: Phone, Messages, Camera, Custom)
+        // 10. Bottom Dock (4 icons)
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,

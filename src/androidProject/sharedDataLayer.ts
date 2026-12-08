@@ -416,7 +416,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.nothingbento.suite.BentoSuiteApplication
-import com.nothingbento.suite.widgets.WidgetUpdateHelper
 import java.util.concurrent.TimeUnit
 
 class WeatherRefreshWorker(
@@ -428,7 +427,6 @@ class WeatherRefreshWorker(
         val app = applicationContext as BentoSuiteApplication
         return runCatching {
             app.weatherRepository.refreshWeather()
-            WidgetUpdateHelper.refreshAllWidgets(applicationContext)
             Result.success()
         }.getOrElse {
             Result.retry()
@@ -488,7 +486,6 @@ class InstalledAppsManager(private val context: Context) {
         )
         resolved
             .distinctBy { it.activityInfo.packageName }
-            .filter { it.activityInfo.packageName != context.packageName }
             .map { info ->
                 InstalledAppInfo(
                     packageName = info.activityInfo.packageName,

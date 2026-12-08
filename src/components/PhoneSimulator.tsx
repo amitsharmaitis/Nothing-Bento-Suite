@@ -374,80 +374,23 @@ export const PhoneSimulator: React.FC<PhoneSimulatorProps> = ({
             </button>
           </div>
         ) : (
-          /* MODE B: STOCK NOTHING LAUNCHER WITH PINNED WIDGETS */
-          <div className="relative z-10 h-full px-4 pt-6 pb-8 flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-[11px] text-[#A1A1AA] px-1">
-                <span>Stock Nothing Launcher</span>
-                <span>4x5 Grid</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {state.pinnedWidgets.includes('digital_clock') && (
-                  <div className="rounded-[20px] bg-[#1B1C1E]/90 border border-white/10 px-3 py-2.5 flex items-center justify-between">
-                    <span className="font-[var(--font-dot)] text-2xl text-white tabular-nums">{clock.hhmm}</span>
-                    <div className="text-right font-[var(--font-dot)] text-[10px] leading-tight">
-                      <div className="text-white">{weather.cityCode}</div>
-                      <div className="text-[#A1A1AA]">{clock.ampm}</div>
-                    </div>
-                  </div>
-                )}
-
-                {state.pinnedWidgets.includes('weather') && (
-                  <div className="rounded-[20px] bg-[#1B1C1E]/90 border border-white/10 px-3 py-2.5 flex items-center justify-between">
-                    <span className="text-xl font-semibold text-white tabular-nums">{weather.temperatureC}°</span>
-                    <div className="text-right text-[10px] text-[#A1A1AA] tabular-nums">
-                      <div>^ {weather.highC}°</div>
-                      <div>v {weather.lowC}°</div>
-                    </div>
-                  </div>
-                )}
-
-                {state.pinnedWidgets.includes('analog_clock') && (
-                  <div className="rounded-[20px] bg-[#1B1C1E]/90 border border-white/10 p-3 flex items-center justify-center">
-                    <AnalogClockCanvas size={88} timeZone={city.timeZone} />
-                  </div>
-                )}
-
-                {state.pinnedWidgets.includes('quote') && (
-                  <button
-                    type="button"
-                    onClick={onCycleQuote}
-                    className="rounded-[20px] bg-[#1B1C1E]/90 border border-white/10 p-3 flex flex-col items-center justify-center gap-1.5 text-center"
-                  >
-                    <DotMatrixHeartLinkIcon className="w-5 h-3.5" />
-                    <span className="font-[var(--font-serif-quote)] text-[10px] leading-snug text-white line-clamp-3">
-                      “{currentQuote.text}”
-                    </span>
-                  </button>
-                )}
-
-                {state.pinnedWidgets.includes('quick_rec') && (
-                  <button
-                    type="button"
-                    onClick={() => setShowRecorderModal(true)}
-                    className="col-span-2 rounded-full bg-[#1B1C1E]/90 border border-white/10 py-2.5 flex items-center justify-center gap-2"
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#D71921]" />
-                    <span className="font-[var(--font-dot)] text-sm tracking-widest text-white">REC</span>
-                  </button>
-                )}
-              </div>
+          /* STOCK LAUNCHER VIEW (1-CLICK BENTO MODE OFF) */
+          <div className="relative z-10 h-full px-5 pt-10 pb-8 flex flex-col justify-between">
+            <div className="rounded-2xl bg-[#1B1C1E]/90 border border-white/10 p-4 text-center space-y-1.5">
+              <div className="text-xs font-medium text-white">Stock Launcher Active</div>
+              <p className="text-[11px] text-[#A1A1AA]">
+                BentoHomeActivity is disabled. Switch ON 1-Click Full Bento Mode to apply wallpaper and custom home.
+              </p>
             </div>
 
-            <div className="space-y-3">
-              <div className="rounded-2xl bg-[#1B1C1E]/90 border border-white/10 p-3 text-center">
-                <p className="text-[11px] text-[#A1A1AA] mb-2">
-                  Mode B active: Stock Nothing OS home with {state.pinnedWidgets.length} pinned Glance widgets.
-                </p>
-                <button
-                  type="button"
-                  onClick={onEnableModeA}
-                  className="px-3 py-1.5 rounded-lg bg-[#D71921] text-white text-xs font-medium hover:bg-[#b9151c] transition-colors"
-                >
-                  Switch to Mode A Bento
-                </button>
-              </div>
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={onEnableModeA}
+                className="w-full py-2.5 rounded-xl bg-[#D71921] text-white text-xs font-medium hover:bg-[#b9151c] transition-colors"
+              >
+                Turn ON 1-Click Full Bento Mode
+              </button>
               <div className="w-16 h-1 rounded-full bg-white/75 mx-auto" />
             </div>
           </div>

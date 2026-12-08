@@ -1,20 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Code2,
   Download,
   FolderOpen,
-  Grid2x2,
   Mic,
   Pencil,
   RefreshCw,
-  SlidersHorizontal,
+  RotateCcw,
   Smartphone,
 } from 'lucide-react';
 import { ALL_ANDROID_FILES } from './androidProject';
 import { AndroidSourceView } from './components/AndroidSourceView';
-import { ControlHubView } from './components/ControlHubView';
 import { PhoneSimulator } from './components/PhoneSimulator';
-import { WidgetsGalleryView } from './components/WidgetsGalleryView';
 import { InstalledApp, SlotKey } from './data/apps';
 import {
   cycleQuoteState,
@@ -34,9 +30,9 @@ import {
 } from './utils/weather';
 import { buildZipArchive, ZipInputEntry } from './utils/zipBuilder';
 
-type ActiveSection = 'simulator' | 'control' | 'widgets' | 'source';
+type ActiveSection = 'simulator' | 'source';
 
-const STORAGE_KEY = 'nothing_bento_suite_state_v1';
+const STORAGE_KEY = 'nothing_bento_suite_state_v2';
 const WEATHER_CACHE_KEY = 'nothing_bento_suite_weather_v1';
 
 export default function App() {
@@ -129,8 +125,8 @@ export default function App() {
     setSuiteState((prev) => toggleFullBentoMode(prev, enabled));
     showNotice(
       enabled
-        ? 'Mode A enabled: BentoHomeActivity active as Default Home.'
-        : 'Mode A disabled: Reverted to Stock Nothing Launcher.'
+        ? '1-Click Full Bento Mode ON — Wallpaper applied & Bento Launcher active.'
+        : '1-Click Full Bento Mode OFF — Reverted to stock launcher.'
     );
   };
 
@@ -138,7 +134,7 @@ export default function App() {
     setSuiteState((prev) => {
       const res = toggleDndSafe(prev);
       if (res.requiresPermissionPrompt) {
-        showNotice('Grant Notification Policy Access to toggle Do Not Disturb.');
+        showNotice('Grant DND Policy Access below to toggle Do Not Disturb.');
       } else {
         showNotice(res.nextState.dndEnabled ? 'Do Not Disturb turned ON.' : 'Do Not Disturb turned OFF.');
       }
@@ -152,7 +148,7 @@ export default function App() {
 
   const handleRemapSlot = (slot: SlotKey, appId: string) => {
     setSuiteState((prev) => remapSlot(prev, slot, appId));
-    showNotice('Slot mapping saved to DataStore preferences.');
+    showNotice('Slot mapping saved.');
   };
 
   const handleDownloadAndroidZip = async () => {
@@ -163,7 +159,6 @@ export default function App() {
         content: file.content,
       }));
 
-      // Bundle the user's bento_wallpaper.png directly into res/drawable-nodpi/
       try {
         const res = await fetch('/assets/aistudio/dark-home-4icon_a68f0f7c.png');
         if (res.ok) {
@@ -174,7 +169,7 @@ export default function App() {
           });
         }
       } catch {
-        // continue with source files if asset fetch fails
+        // continue if asset fetch fails
       }
 
       const zipBytes = buildZipArchive(entries);
@@ -187,7 +182,7 @@ export default function App() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      showNotice('Downloaded NothingBentoSuite-Android.zip with full Kotlin & XML source.');
+      showNotice('Downloaded NothingBentoSuite-Android.zip.');
     } finally {
       setIsExportingZip(false);
     }
@@ -197,10 +192,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0F0F10] text-white flex flex-col">
-      {/* Top Bar: strict 3-zone contract */}
+      {/* Top Bar: 3-zone contract */}
       <header className="sticky top-0 z-40 bg-[#0F0F10]/90 backdrop-blur-md border-b border-[#2A2C30]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 md:gap-8">
-          {/* Zone 1: Brand Title */}
           <a
             href="#top"
             onClick={(e) => {
@@ -212,13 +206,10 @@ export default function App() {
             Nothing Bento Suite
           </a>
 
-          {/* Zone 2: 4 Single-line Navigation Links */}
           <nav aria-label="Primary studio sections" className="hidden md:flex items-center gap-6 text-sm font-medium">
             {(
               [
                 ['simulator', 'Simulator'],
-                ['control', 'Control Hub'],
-                ['widgets', 'Widgets'],
                 ['source', 'Android Source'],
               ] as const
             ).map(([key, label]) => (
@@ -237,7 +228,6 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
           <div className="shrink-0">
             <button
               type="button"
@@ -252,14 +242,11 @@ export default function App() {
           </div>
         </div>
 
-        {/* Compact Mobile Navigation Row */}
-        <div className="md:hidden px-4 pb-2.5 flex items-center justify-between gap-2 overflow-x-auto">
+        <div className="md:hidden px-4 pb-2.5 flex items-center gap-2">
           {(
             [
               ['simulator', 'Simulator'],
-              ['control', 'Control Hub'],
-              ['widgets', 'Widgets'],
-              ['source', 'Source'],
+              ['source', 'Android Source'],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -276,9 +263,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main id="top" className="flex-1 max-w-[1280px] w-full mx-auto px-6 py-8">
-        {/* Live Feedback Banner */}
         {statusNotice && (
           <div
             role="status"
@@ -298,7 +283,6 @@ export default function App() {
 
         {activeSection === 'simulator' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left 5 columns: Live 20:9 Nothing Phone 3a Lite */}
             <div className="lg:col-span-5 flex flex-col items-center">
               <PhoneSimulator
                 state={suiteState}
@@ -319,29 +303,28 @@ export default function App() {
               />
             </div>
 
-            {/* Right 7 columns: Interactive Studio Controls & Mode Switcher */}
             <div className="lg:col-span-7 space-y-6">
               <div className="space-y-2">
                 <h1 className="font-[var(--font-display)] text-2xl sm:text-3xl font-semibold tracking-tight text-white text-balance">
-                  Hybrid Custom Bento Launcher & Widget Suite
+                  1-Click Full Bento Launcher
                 </h1>
                 <p className="text-sm text-[#A1A1AA] max-w-2xl leading-relaxed">
-                  Built for Nothing Phone 3a Lite (20:9, Android 14/15). Switch between full custom home replacement
-                  and stock Nothing Launcher widgets from a single APK.
+                  Install the APK on your Nothing Phone 3a Lite, flip 1-Click Full Bento Mode ON, and wallpaper plus the
+                  complete 10-zone custom launcher activate automatically.
                 </p>
               </div>
 
-              {/* Primary Dual-Mode Switcher Card */}
+              {/* Primary 1-Click Switch Card */}
               <section className="rounded-2xl bg-[#1B1C1E] border border-[#2A2C30] p-6 space-y-5">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <div className="text-base font-semibold text-white">
-                      1-Click Full Bento Mode (Mode A)
+                      1-Click Full Bento Mode
                     </div>
                     <p className="text-xs text-[#A1A1AA] mt-1">
                       {suiteState.fullBentoModeEnabled
-                        ? 'Active · BentoHomeActivity enabled & holding ROLE_HOME'
-                        : 'Inactive · Stock Nothing Launcher displaying Mode B Glance widgets'}
+                        ? 'ON · Wallpaper applied & BentoHomeActivity active as Default Home'
+                        : 'OFF · Stock launcher active'}
                     </p>
                   </div>
                   <button
@@ -362,7 +345,6 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Quick Interactive Triggers */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[#2A2C30]">
                   <button
                     type="button"
@@ -406,7 +388,7 @@ export default function App() {
                 </div>
               </section>
 
-              {/* Live Weather & System Permissions */}
+              {/* Live Weather & Permissions */}
               <section className="rounded-2xl bg-[#1B1C1E] border border-[#2A2C30] p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -490,97 +472,24 @@ export default function App() {
                     </span>
                   </button>
                 </div>
+
+                <div className="pt-2 border-t border-[#2A2C30] flex items-center justify-between text-xs text-[#A1A1AA]">
+                  <span>Long-press any icon on the phone to remap it.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSuiteState((p) => resetSlotMappings(p));
+                      showNotice('All app shortcuts reset to defaults.');
+                    }}
+                    className="text-white hover:underline flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Icons</span>
+                  </button>
+                </div>
               </section>
-
-              {/* Quick Studio Navigation Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('control')}
-                  className="rounded-2xl bg-[#1B1C1E] border border-[#2A2C30] hover:border-white/25 p-4 text-left space-y-1.5 transition-colors"
-                >
-                  <SlidersHorizontal className="w-4 h-4 text-[#D71921]" />
-                  <div className="text-sm font-medium text-white">Control Hub</div>
-                  <p className="text-xs text-[#A1A1AA]">RoleManager toggle & 4×5 grid placement guide.</p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('widgets')}
-                  className="rounded-2xl bg-[#1B1C1E] border border-[#2A2C30] hover:border-white/25 p-4 text-left space-y-1.5 transition-colors"
-                >
-                  <Grid2x2 className="w-4 h-4 text-[#D71921]" />
-                  <div className="text-sm font-medium text-white">5 Stock Widgets</div>
-                  <p className="text-xs text-[#A1A1AA]">Inspect Glance & RemoteViews Mode B widgets.</p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('source')}
-                  className="rounded-2xl bg-[#1B1C1E] border border-[#2A2C30] hover:border-white/25 p-4 text-left space-y-1.5 transition-colors"
-                >
-                  <Code2 className="w-4 h-4 text-[#D71921]" />
-                  <div className="text-sm font-medium text-white">Android Source</div>
-                  <p className="text-xs text-[#A1A1AA]">Browse {ALL_ANDROID_FILES.length} Kotlin & XML files.</p>
-                </button>
-              </div>
             </div>
           </div>
-        )}
-
-        {activeSection === 'control' && (
-          <ControlHubView
-            state={suiteState}
-            onToggleFullBentoMode={handleToggleFullBentoMode}
-            onToggleAutoApplyWallpaper={(checked) =>
-              setSuiteState((p) => ({ ...p, autoApplyWallpaperOnSwitch: checked }))
-            }
-            onApplyWallpaper={() => {
-              setSuiteState((p) => ({ ...p, wallpaperApplied: true }));
-              showNotice('bento_wallpaper.png applied to Home & Lock screen.');
-            }}
-            onTogglePinWidget={(widgetId) => {
-              setSuiteState((p) => {
-                const exists = p.pinnedWidgets.includes(widgetId);
-                return {
-                  ...p,
-                  pinnedWidgets: exists
-                    ? p.pinnedWidgets.filter((id) => id !== widgetId)
-                    : [...p.pinnedWidgets, widgetId],
-                };
-              });
-            }}
-            onToggleLocationPermission={() =>
-              setSuiteState((p) => ({ ...p, locationPermissionGranted: !p.locationPermissionGranted }))
-            }
-            onToggleDndPermission={() =>
-              setSuiteState((p) => ({
-                ...p,
-                dndPermissionGranted: !p.dndPermissionGranted,
-                dndEnabled: !p.dndPermissionGranted ? p.dndEnabled : false,
-              }))
-            }
-            onResetSlots={() => {
-              setSuiteState((p) => resetSlotMappings(p));
-              showNotice('All launcher slots reset to defaults.');
-            }}
-            onJumpToSimulator={() => setActiveSection('simulator')}
-          />
-        )}
-
-        {activeSection === 'widgets' && (
-          <WidgetsGalleryView
-            weather={weather}
-            city={city}
-            quoteIndex={suiteState.quoteIndex}
-            onSelectCity={(c) => setCity(c)}
-            onRefreshWeather={() => refreshWeatherForCity(city, false)}
-            onCycleQuote={() => setSuiteState((p) => cycleQuoteState(p))}
-            onTriggerRec={() => {
-              setActiveSection('simulator');
-              setExternalModalTrigger('recorder');
-            }}
-          />
         )}
 
         {activeSection === 'source' && (

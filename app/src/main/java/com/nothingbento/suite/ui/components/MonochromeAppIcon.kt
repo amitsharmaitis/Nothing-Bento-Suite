@@ -42,7 +42,7 @@ fun MonochromeAppBadge(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val grayscaleBitmap = remember(app?.packageName) {
+    val grayscaleBitmap = remember(app?.packageName, app?.icon != null) {
         app?.icon?.let { drawable -> drawableToMonochromeBitmap(drawable) }
     }
 
@@ -88,15 +88,17 @@ fun MonochromeAppBadge(
     }
 }
 
-private fun drawableToMonochromeBitmap(drawable: Drawable): android.graphics.Bitmap {
-    val bitmap = drawable.toBitmap(width = 96, height = 96)
-    val output = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(output)
-    val matrix = ColorMatrix().apply { setSaturation(0f) }
-    val paint = android.graphics.Paint().apply {
-        colorFilter = ColorMatrixColorFilter(matrix)
-        isAntiAlias = true
-    }
-    canvas.drawBitmap(bitmap, 0f, 0f, paint)
-    return output
+private fun drawableToMonochromeBitmap(drawable: Drawable): android.graphics.Bitmap? {
+    return runCatching {
+        val bitmap = drawable.toBitmap(width = 96, height = 96)
+        val output = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val matrix = ColorMatrix().apply { setSaturation(0f) }
+        val paint = android.graphics.Paint().apply {
+            colorFilter = ColorMatrixColorFilter(matrix)
+            isAntiAlias = true
+        }
+        canvas.drawBitmap(bitmap, 0f, 0f, paint)
+        output
+    }.getOrNull()
 }

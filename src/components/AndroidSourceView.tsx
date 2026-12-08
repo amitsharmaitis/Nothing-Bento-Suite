@@ -12,8 +12,7 @@ const CATEGORIES: Array<'All' | AndroidSourceFile['category']> = [
   'Manifest & Gradle',
   'Shared Data',
   'Theme & UI',
-  'Mode A Launcher',
-  'Mode B Widgets',
+  'Launcher & Setup',
   'Resources & XML',
 ];
 
@@ -59,7 +58,7 @@ export const AndroidSourceView: React.FC<AndroidSourceViewProps> = ({
             Android Studio Project Source ({ALL_ANDROID_FILES.length} files)
           </h2>
           <p className="text-sm text-[#A1A1AA] mt-1">
-            Kotlin + Jetpack Compose + Jetpack Glance AppWidgets · minSdk 34 · targetSdk 35 · Nothing Phone 3a Lite
+            Kotlin + Jetpack Compose · minSdk 34 · targetSdk 35 · Nothing Phone 3a Lite
           </p>
         </div>
         <button
