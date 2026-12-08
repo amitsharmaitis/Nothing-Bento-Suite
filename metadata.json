@@ -1,5 +1,8 @@
 {
   "name": "Nothing Bento Suite",
   "description": "Hybrid Android Custom Bento Launcher and Stock Nothing Launcher Widget Pack suite with live 20:9 device simulator and complete Kotlin/Compose/Glance source code.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
