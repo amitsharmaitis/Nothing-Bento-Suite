@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bento_matte_dark">#1B1C1E</color>
+    <color name="bento_deep_black">#0F0F10</color>
+    <color name="bento_pure_white">#FFFFFF</color>
+    <color name="bento_nothing_red">#D71921</color>
+</resources>

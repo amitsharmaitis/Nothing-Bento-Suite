@@ -8,7 +8,7 @@ export interface AndroidSourceFile {
 
 export const MANIFEST_AND_GRADLE_FILES: AndroidSourceFile[] = [
   {
-    path: '.github/workflows/build-apk.yml',
+    path: '.github/workflows/android-build.yml',
     category: 'Manifest & Gradle',
     language: 'markdown',
     summary: 'GitHub Actions workflow that builds app-debug.apk without the deprecated SDK tools package',
@@ -43,7 +43,7 @@ jobs:
           mkdir -p app/src/main/res/font
           if [ ! -f app/src/main/res/font/dotgothic16_regular.ttf ]; then
             curl -fsSL -o app/src/main/res/font/dotgothic16_regular.ttf \\
-              https://github.com/googlefonts/DotGothic16/raw/main/fonts/ttf/DotGothic16-Regular.ttf
+              https://github.com/google/fonts/raw/main/ofl/dotgothic16/DotGothic16-Regular.ttf
           fi
 
       - name: Set up Gradle
